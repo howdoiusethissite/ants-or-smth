@@ -286,7 +286,7 @@ button:focus-visible, input:focus-visible{ outline:3px solid var(--honey); outli
   <div class="group">Next restart or level</div>
   <div class="row" style="flex-wrap:wrap"><label>Shelf size<small>How big the slots, queue and boosters are. Compact gives the picture the most room</small></label><div class="seg" id="sShelf"></div></div>
   <div class="row"><label>Picture shape<small>Fill screen widens or lengthens the background so the picture uses the whole stage</small></label><div class="seg" id="sShape"></div></div>
-  <div class="row" style="flex-wrap:wrap"><label>Pictures<small>Noto 3D emoji (Apache 2.0) and Microsoft Fluent 3D emoji (MIT) redrawn as cut-out pixel art, plus Retro: hand-drawn CC0 food sprites from OpenGameArt (7Soul1, bluecarrot16, Dungeon Crawl Stone Soup, thekingphoenix, MELLE, Fleurman, ArlanTR, Jetrel). Classic is the older drawn scenes</small></label><div class="seg" id="sPics"></div></div>
+  <div class="row" style="flex-wrap:wrap"><label>Pictures<small>Noto 3D emoji (Apache 2.0) and Microsoft Fluent 3D emoji (MIT) redrawn as cut-out pixel art, plus Retro: hand-drawn CC0 food sprites from OpenGameArt (7Soul1, bluecarrot16, Dungeon Crawl Stone Soup, thekingphoenix, MELLE, Fleurman, ArlanTR, Jetrel). Colony is a set of original drawings of the subjects Colony Flow uses. With All sets they show up at the same level numbers as in that game, starting at level 40. Classic is the older drawn scenes</small></label><div class="seg" id="sPics" style="flex-wrap:wrap"></div></div>
   <div class="row" style="flex-wrap:wrap"><label>Color shading<small>Adds light and shadow shades, so more colors to sort</small></label><div class="seg" id="sShade"></div></div>
   <div class="row"><label>Tray columns</label><div class="seg" id="sCols"></div></div>
   <div class="row"><label>Picture size<small>Width of the picture: 24, 32, 40, 48 or 56 cubes. Bigger pictures get bigger boxes, up to 100</small></label><div class="seg" id="sSize"></div></div>
@@ -305,7 +305,7 @@ button:focus-visible, input:focus-visible{ outline:3px solid var(--honey); outli
     <button class="btn" id="sRestart">Restart level</button>
     <button class="btn go" id="sClose">Done</button>
   </div>
-  <div class="ver">Build 10</div>
+  <div class="ver">Build 11</div>
 </div></div>
 
 <script>
@@ -765,6 +765,190 @@ function shadePic(b, mode){
 const SCENES = [scHills, scBerry, scRobot, scMush, scOwl, scDonut, scSea, scCat, scBee, scRocket, scFlower, scBurger, scSnail, scCupcake, scGhost, scTree, scSunflower, scController,
   scMelon, scNight, scFox, scCastle, scIceCream, scHouse, scPenguin, scPizza, scSail, scFish, scUfo, scMug, scBalloon, scPlanet, scFrog, scLighthouse, scDuck, scRainbow];
 
+/* ---------------- Colony picture set ----------------
+   Original drawings made for this game. Each subject matches what Colony Flow shows at the same level number (looked up on
+   colonyflowhelper.com); the drawings themselves are ours. Coordinates run 0 to 1, so every board size works. */
+function Paint(W, H, bg){
+  const g = new Array(W * H).fill(bg === undefined ? null : bg), px = 1 / W;
+  const P = { g, W, H, px,
+    F(fn){ for(let y = 0; y < H; y++) for(let x = 0; x < W; x++){ const i = y * W + x, v = fn((x + .5) / W, (y + .5) / H, g[i], x, y); if(v !== undefined) g[i] = v; } return P; },
+    // ellipse, optionally tilted (radians) and limited to one color underneath
+    E(cx, cy, rx, ry, c, a, only){ const co = Math.cos(a || 0), si = Math.sin(a || 0);
+      return P.F((u, v, o) => { const dx = u - cx, dy = v - cy, p = (dx * co + dy * si) / rx, q = (dy * co - dx * si) / ry; if(p * p + q * q <= 1 && (!only || o === only)) return c; }); },
+    C(cx, cy, r, c, only){ return P.E(cx, cy, r, r, c, 0, only); },
+    R(x0, y0, x1, y1, c, only){ return P.F((u, v, o) => u >= x0 && u <= x1 && v >= y0 && v <= y1 && (!only || o === only) ? c : undefined); },
+    Poly(pts, c, only){ return P.F((u, v, o) => { let s = false; for(let i = 0, j = pts.length - 1; i < pts.length; j = i++){ const [a, b] = pts[i], [d, e] = pts[j]; if((b > v) !== (e > v) && u < (d - a) * (v - b) / (e - b) + a) s = !s; } if(s && (!only || o === only)) return c; }); },
+    Ln(pts, w, c, only){ return P.F((u, v, o) => { if(only && o !== only) return; for(let i = 1; i < pts.length; i++){ const [a, b] = pts[i - 1], dx = pts[i][0] - a, dy = pts[i][1] - b, t = Math.max(0, Math.min(1, ((u - a) * dx + (v - b) * dy) / (dx * dx + dy * dy || 1))); if(Math.hypot(u - a - t * dx, v - b - t * dy) <= w / 2) return c; } }); },
+    dot(u, v, c, only){ const x = Math.floor(u * W), y = Math.floor(v * H), i = y * W + x; if(x >= 0 && y >= 0 && x < W && y < H && (!only || g[i] === only)) g[i] = c; return P; },
+    star(u, v, c, only){ P.dot(u, v, c, only); for(const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) P.dot(u + a * px, v + b * px, c, only); return P; },
+    heart(cx, cy, s, c){ return P.F((u, v) => { const x = (u - cx) / s, y = (cy - v) / s; if((x * x + y * y - 1) ** 3 - x * x * y ** 3 <= 0) return c; }); },
+    // recolor pixels of color c whose neighbor (dx, dy) board-fortieths away lies outside the figure: soft shadow or highlight
+    shade(c, to, dx, dy){ const sx = Math.round(dx * W / 40), sy = Math.round(dy * H / 40), src = g.slice(); return P.F((u, v, o, x, y) => { if(o !== c) return; const a = x + sx, b = y + sy; if(a < 0 || b < 0 || a >= W || b >= H || src[b * W + a] === null) return to; }); },
+    // paint a figure on its own layer, wrap it in a one-cube outline, then lay it on the board
+    fig(line, fn){ const q = Paint(W, H); fn(q); const src = q.g;
+      for(let y = 0; y < H; y++) for(let x = 0; x < W; x++){ const i = y * W + x; if(src[i] !== null){ g[i] = src[i]; continue; } if(!line) continue;
+        for(const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]){ const a = x + dx, b = y + dy; if(a >= 0 && b >= 0 && a < W && b < H && src[b * W + a] !== null){ g[i] = line; break; } } }
+      return P; },
+    out(name){ const pal = [], grid = new Int16Array(W * H); g.forEach((c, i) => { if(c === null){ grid[i] = -1; return; } let k = pal.indexOf(c); if(k < 0) k = pal.push(c) - 1; grid[i] = k; }); return { W, H, grid, pal, name }; } };
+  return P;
+}
+const both = f => { f(-1); f(1); };
+const eyes = (q, cx, y, d, r, c, hi) => both(s => { q.C(cx + s * d, y, r, c); q.dot(cx + s * d - r * .35, y - r * .4, hi || '#ffffff'); });
+// [level number in Colony Flow, name, background, painter]
+const COLONY = [
+  [40, 'Capybara', '#4cc45e', (p, r) => { const L = '#4a2a3a', B = '#b5693a', D = '#8f4a30', O = '#ff9a2e';
+    for(let k = 0; k < 26; k++) p.dot(r(), r() * .86, '#ffe58a'); p.R(0, .9, 1, 1, '#2f9a4c');
+    p.fig(L, q => { for(const x of [.16, .3, .52, .64]) q.R(x, .84, x + .1, .94, D); q.E(.41, .72, .33, .19, B).R(.5, .4, .74, .76, B).E(.62, .47, .2, .15, B).R(.62, .42, .9, .62, B).E(.88, .52, .05, .1, B).E(.45, .36, .06, .055, B);
+      q.shade(B, D, 0, 4).shade(B, '#cf8a55', 0, -1).E(.89, .52, .045, .085, D).E(.45, .37, .03, .028, D); });
+    p.Ln([[.63, .45], [.71, .45]], .035, L).Ln([[.78, .59], [.89, .585]], .025, L).R(.875, .47, .925, .5, L).E(.68, .54, .04, .025, '#ff9a9a').Ln([[.4, .62], [.46, .74]], .025, D).Ln([[.2, .78], [.3, .84]], .025, D);
+    p.fig(L, q => q.C(.58, .24, .085, O).shade(O, '#e8741e', 1, 2).dot(.55, .21, '#ffd08a')); p.fig(L, q => q.C(.58, .1, .065, O).shade(O, '#e8741e', 1, 2).dot(.555, .08, '#ffd08a')); p.E(.63, .035, .04, .016, '#2f9a4c', -.4); }],
+  [45, 'Arcade', '#4b3fa8', (p) => { const L = '#231942'; p.F((u, v) => Math.floor(v * 8) % 2 ? '#3a2f8a' : undefined);
+    p.fig(L, q => { q.Poly([[.2, .05], [.8, .05], [.86, .24], [.8, .56], [.9, .7], [.86, .98], [.14, .98], [.1, .7], [.2, .56], [.14, .24]], '#ff5d8f').R(.2, .08, .8, .2, '#ffd23f').R(.22, .26, .78, .55, L).R(.26, .29, .74, .52, '#5ad1f5'); q.Poly([[.13, .71], [.22, .59], [.78, .59], [.87, .71]], '#f4f1ff').R(.2, .77, .8, .94, '#c9366f'); });
+    p.F((u, v, c) => c === '#5ad1f5' && (Math.abs(u + v - .92) < .035 || Math.abs(u + v - 1.03) < .02) ? '#d8f6ff' : undefined);
+    p.R(.3, .11, .7, .17, '#ff7b29').Ln([[.34, .66], [.34, .58]], .03, L).C(.34, .56, .04, '#e63946'); p.C(.56, .65, .03, '#37c871').C(.67, .65, .03, '#ff7b29'); p.R(.36, .81, .44, .89, L).R(.56, .81, .64, .89, L).R(.39, .82, .41, .88, '#ffd23f').R(.59, .82, .61, .88, '#ffd23f'); }],
+  [47, 'Great wave', '#ffb23e', (p) => { const N = '#2f49a8', M = '#4f86e0', W = '#ffffff';
+    p.F((u, v) => v < .16 ? '#ff9230' : undefined).C(.72, .4, .17, '#c9283e').F((u, v, c) => c === '#c9283e' && Math.hypot(u - .68, v - .35) < .11 ? '#ea4a4a' : undefined);
+    p.F((u, v) => v > .68 + Math.sin(u * 11 + 1) * .05 ? M : undefined);
+    p.fig(W, q => q.F((u, v) => { const d = Math.hypot(u - .52, (v - .52) * .95); if((u < .5 && d > .24 && Math.hypot(u - .3, v - .55) < .39 && v > .12) || (u < .3 && v > .4) || v > .8 + Math.sin(u * 9) * .06) return N; }));
+    p.F((u, v, c) => { if(c !== N) return; const d = Math.hypot(u - .56, v - .56), k = Math.floor(d * 21 + Math.sin(v * 9) * .5) % 4; return k === 0 ? M : k === 2 && v > .4 ? '#1f2f78' : undefined; });
+    for(const [x, y, s] of [[.38, .17, .07], [.48, .22, .06], [.56, .3, .05], [.28, .18, .06], [.17, .27, .06], [.6, .38, .03], [.09, .4, .05]]) p.C(x, y, s, W); for(const [x, y] of [[.42, .22], [.31, .22], [.52, .27], [.2, .31]]) p.C(x, y, .026, '#bfe0ff');
+    for(const [x, y] of [[.66, .2], [.72, .14], [.6, .12], [.8, .22], [.5, .08]]) p.dot(x, y, W); p.F((u, v, c) => v > .7 && (c === N || c === M) && Math.abs(v - .84 - Math.sin(u * 12) * .045) < .018 ? W : undefined); }],
+  [49, 'Pearl shell', '#8f35d8', (p) => { const L = '#3d1a78';
+    p.F((u, v) => v > .84 ? '#6f22b4' : undefined);
+    p.fig(L, q => { for(let k = -3; k <= 3; k++){ const a = k * .43, x = .5 + Math.sin(a) * .29, y = .58 - Math.cos(a) * .35; q.E(x, y, .1, .17, '#ff9ed2', a); } q.E(.5, .5, .27, .22, '#ff9ed2');
+      for(let k = -3; k <= 3; k++){ const a = k * .43; q.E(.5 + Math.sin(a) * .28, .58 - Math.cos(a) * .33, .045, .12, k % 2 ? '#8fe6f5' : '#ffe3f4', a); } });
+    p.fig(L, q => q.E(.5, .76, .4, .13, '#ff6fb5').E(.5, .69, .36, .07, '#c93a92').shade('#ff6fb5', '#5fc8ea', 0, 2));
+    p.fig(L, q => q.C(.5, .56, .14, '#fff6ea').shade('#fff6ea', '#f3c9d8', 2, 3)); p.C(.45, .5, .032, '#ffffff'); for(const [x, y] of [[.1, .12], [.9, .16], [.06, .5], [.94, .52]]) p.star(x, y, '#ffe38a'); }],
+  [50, 'Headphone cat', '#ffd34d', (p) => { const L = '#33283f', F = '#a9adc0', D = '#7d8199';
+    p.F((u, v, c, x, y) => (x + y) % 8 === 0 && y % 4 === 0 ? '#ffe89a' : undefined);
+    p.fig(L, q => { q.E(.5, .98, .3, .2, '#3f7de0').shade('#3f7de0', '#2b57ab', 2, 0); }); p.Ln([[.42, .84], [.42, .92]], .025, '#ffffff').Ln([[.58, .84], [.58, .92]], .025, '#ffffff');
+    p.fig(L, q => { q.Poly([[.2, .5], [.22, .16], [.46, .34]], F).Poly([[.8, .5], [.78, .16], [.54, .34]], F).E(.5, .56, .32, .26, F).shade(F, D, 0, 3); q.Poly([[.25, .37], [.26, .24], [.37, .33]], '#ff9db5').Poly([[.75, .37], [.74, .24], [.63, .33]], '#ff9db5'); q.E(.5, .67, .13, .09, '#f3f1f7'); });
+    for(const x of [.42, .5, .58]) p.Ln([[x, .32], [x, .4]], .026, D); both(s => { p.E(.5 + s * .15, .55, .05, .06, '#3b2f4a').dot(.5 + s * .15 - .02, .52, '#ffffff').E(.5 + s * .25, .66, .04, .022, '#ff9db5'); }); p.E(.5, .625, .03, .02, '#ff7a9a').Ln([[.44, .68], [.47, .7], [.5, .67], [.53, .7], [.56, .68]], .022, L);
+    p.F((u, v) => { const d = Math.hypot((u - .5) / 1.02, v - .55); if(v < .5 && d > .4 && d < .455) return '#e63950'; if(v < .5 && d >= .455 && d < .485) return L; });
+    both(s => p.fig(L, q => q.E(.5 + s * .38, .57, .075, .13, '#e63950').E(.5 + s * .4, .57, .035, .08, '#ff8793'))); }],
+  [60, 'Moonlit swan', '#241f63', (p, r) => { const W = '#ffffff';
+    p.F((u, v) => v > .66 ? '#3a4fb8' : undefined); for(let k = 0; k < 14; k++) p.dot(r(), r() * .6, '#ffe48a'); for(const [x, y] of [[.12, .14], [.86, .36], [.16, .46], [.9, .1], [.38, .3]]) p.star(x, y, '#ffe48a');
+    p.C(.6, .22, .16, '#ffe48a').C(.55, .18, .035, '#f2bf4f').C(.66, .26, .045, '#f2bf4f').C(.64, .15, .022, '#f2bf4f');
+    p.F((u, v) => v > .7 && Math.abs(u - .6) < .2 - Math.abs(v - .84) * .5 && Math.floor(v * 40) % 3 === 0 ? '#ffe48a' : undefined);
+    p.fig('#151238', q => { q.E(.52, .72, .27, .14, W).Poly([[.7, .7], [.9, .54], [.76, .82]], W).Ln([[.32, .7], [.24, .58], [.32, .48], [.29, .4]], .085, W).E(.27, .4, .07, .055, W).shade(W, '#b9c9f5', 0, 2).E(.58, .69, .15, .07, '#d9e3ff', -.25).Ln([[.2, .42], [.13, .45]], .045, '#ff8a2b'); });
+    p.dot(.26, .39, '#151238'); p.F((u, v) => v > .86 && Math.floor(v * 40) % 4 === 0 && Math.sin(u * 20 + v * 60) > .1 ? '#7fa0f0' : undefined); }],
+  [70, 'Mushroom frog', '#2a9d8f', (p) => { const L = '#24303f', G = '#6cc24a', R = '#e2384d', W = '#ffffff';
+    p.F((u, v) => v > .88 ? '#1f6f5c' : undefined); for(const [x, y] of [[.1, .16], [.9, .22], [.08, .5], [.93, .55]]) p.star(x, y, '#ffe066');
+    p.fig(L, q => q.E(.5, .72, .3, .22, G).E(.27, .9, .12, .05, G).E(.73, .9, .12, .05, G).shade(G, '#3f9142', 0, 3).E(.5, .8, .18, .12, '#d6ee9a'));
+    p.fig(L, q => { both(s => q.C(.5 + s * .17, .5, .1, G)); q.E(.5, .6, .28, .13, G); });
+    p.fig(L, q => { q.F((u, v) => ((u - .5) / .4) ** 2 + ((v - .46) / .38) ** 2 <= 1 && v < .42 ? R : undefined).shade(R, '#a81f3d', 1, 3); for(const [x, y, s] of [[.5, .2, .075], [.27, .34, .06], [.73, .32, .065], [.46, .37, .035], [.6, .37, .03]]) q.C(x, y, s, W); });
+    both(s => { p.C(.5 + s * .17, .51, .07, W).E(.5 + s * .16, .52, .04, .05, L).dot(.5 + s * .16 - .015, .49, W); p.E(.5 + s * .24, .65, .035, .02, '#ff9aa2'); }); p.Ln([[.4, .65], [.45, .68], [.55, .68], [.6, .65]], .026, L); }],
+  [90, 'Retro TV', '#ff7fae', (p) => { const L = '#3a2340';
+    p.F((u, v) => v > .8 ? '#8a4fc7' : Math.floor((u + v) * 7) % 2 ? '#ff97bf' : undefined);
+    p.Ln([[.48, .28], [.3, .06]], .03, L).Ln([[.52, .28], [.72, .05]], .03, L).C(.3, .06, .03, '#ffd23f').C(.72, .05, .03, '#ffd23f');
+    p.fig(L, q => { q.R(.2, .8, .28, .92, '#a85a2a').R(.72, .8, .8, .92, '#a85a2a').R(.1, .28, .9, .82, '#35b56a').shade('#35b56a', '#1f7f4d', 2, 2).shade('#35b56a', '#7fe09b', 0, -2); q.R(.16, .34, .68, .76, L).R(.19, .37, .65, .73, '#ffe9b8'); });
+    p.C(.42, .55, .15, '#ff9a3d').C(.42, .55, .1, '#e2483f').C(.42, .55, .045, '#ffe9b8'); p.Ln([[.22, .44], [.3, .39]], .025, '#ffffff'); p.C(.79, .42, .05, '#ffd23f').C(.79, .55, .05, '#ffd23f').Ln([[.79, .42], [.79, .38]], .02, L).Ln([[.79, .55], [.83, .55]], .02, L); for(const y of [.65, .7, .75]) p.Ln([[.74, y], [.84, y]], .02, L); }],
+  [97, 'Fancy goldfish', '#1fb5b8', (p) => { const L = '#7a1433', R = '#e8384f', K = '#ffb3c7';
+    p.F((u, v) => v > .9 + Math.sin(u * 14) * .02 ? '#e9d79a' : undefined); both(s => p.Ln([[.5 + s * .43, 1], [.5 + s * .41, .86], [.5 + s * .45, .76], [.5 + s * .42, .68]], .03, '#138a78'));
+    p.fig(L, q => { q.E(.76, .3, .2, .12, K, -.6).E(.79, .5, .2, .11, K, .05).E(.74, .7, .19, .11, K, .7).E(.62, .5, .12, .1, R); q.Ln([[.6, .48], [.86, .22]], .03, R).Ln([[.6, .5], [.93, .5]], .03, R).Ln([[.6, .52], [.84, .78]], .03, R).E(.7, .4, .07, .025, '#ffe6ee', -.6).E(.75, .57, .08, .022, '#ffe6ee', .2); });
+    p.fig(L, q => { q.Poly([[.22, .4], [.38, .18], [.54, .4]], K).E(.36, .5, .25, .18, R).F((u, v, c) => c === R && v > .55 ? '#ffb340' : undefined); q.E(.36, .7, .08, .05, K, .4); }); p.Ln([[.32, .34], [.38, .25]], .025, R).Ln([[.4, .36], [.43, .28]], .025, R);
+    p.F((u, v, c, x, y) => c === R && u > .3 && u < .55 && (x + y) % 4 === 0 && y % 2 === 0 ? '#ff7a6b' : undefined); p.C(.22, .47, .05, '#ffffff').C(.215, .475, .028, '#2b1530'); p.Ln([[.12, .55], [.17, .56]], .022, L); for(const [x, y, s] of [[.1, .34, .03], [.15, .2, .04], [.08, .1, .025]]) p.C(x, y, s, '#c9fbff'); }],
+  [100, 'Pineapple', '#ff8a3c', (p) => { const L = '#5a2a1e', Y = '#ffcf33', G = '#3fae4f'; p.C(.5, .56, .43, '#ffb057'); p.F((u, v) => v > .9 ? '#e2562f' : undefined);
+    p.fig(L, q => { for(const [x, y, a] of [[.24, .22, -1], [.76, .22, 1], [.34, .13, -.55], [.66, .13, .55], [.5, .13, 0]]) q.E(.5 + (x - .5) * .62, .32 + (y - .32) * .62, .05, .19, G, a); q.E(.5, .32, .1, .06, G).shade(G, '#26803c', 1, 0); });
+    p.fig(L, q => q.E(.5, .66, .23, .29, Y).shade(Y, '#f09a22', 2, 2)); p.F((u, v, c) => { if(c !== Y && c !== '#f09a22') return; const a = ((u + v) * 9 + 20) % 1, b = ((u - v) * 9 + 20) % 1; if(a < .2 || b < .2) return '#c96a1f'; }); }],
+  [107, 'Red hen', '#4fc3ee', (p) => { const L = '#4b2148', R = '#d8434a', D = '#a82c48';
+    p.F((u, v) => v > .7 ? (v > .92 ? '#e39a2b' : '#ffc043') : undefined); for(const [x, y] of [[.16, .14], [.72, .1]]) p.E(x, y, .1, .035, '#ffffff').E(x + .04, y - .03, .05, .035, '#ffffff');
+    p.Ln([[.46, .8], [.46, .93], [.38, .93]], .035, '#ff8a2b').Ln([[.58, .8], [.58, .93], [.5, .93]], .035, '#ff8a2b');
+    p.fig(L, q => { for(const [y, a] of [[.36, -.9], [.44, -.6], [.52, -.3]]) q.E(.8, y, .14, .05, D, a); q.E(.54, .62, .28, .21, R).Poly([[.2, .3], [.42, .28], [.58, .56], [.27, .62]], R).C(.32, .3, .115, R); q.shade(R, D, 1, 3).E(.58, .6, .15, .1, D, .2).E(.57, .57, .12, .07, '#ef6f62', .2); });
+    p.fig(L, q => { for(const [x, y] of [[.27, .16], [.33, .13], [.39, .17]]) q.C(x, y, .04, '#ff2f45'); }); p.Poly([[.21, .28], [.21, .36], [.11, .33]], '#ffb020').E(.23, .41, .03, .045, '#ff2f45').C(.3, .28, .034, '#ffffff').dot(.295, .285, L); }],
+  [147, 'Snowman', '#d9693c', (p, r) => { const L = '#54303f', W = '#ffffff', S = '#c4dcf2'; for(let k = 0; k < 30; k++) p.dot(r(), r() * .85, '#ffd9b8'); p.F((u, v) => v > .88 + Math.sin(u * 8) * .02 ? '#f4f8ff' : undefined);
+    p.Ln([[.28, .66], [.1, .5]], .03, L).Ln([[.72, .66], [.9, .5]], .03, L); p.fig(L, q => q.E(.5, .77, .27, .2, W).shade(W, S, 2, 2)); p.fig(L, q => q.C(.5, .42, .2, W).shade(W, S, 2, 2));
+    p.fig(L, q => { q.F((u, v) => Math.hypot(u - .5, (v - .3) * .95) < .2 && v < .29 ? '#e23a4a' : undefined).R(.28, .26, .72, .33, '#ff8f8f').C(.5, .08, .055, '#ffe9e0'); }); p.F((u, v, c) => c === '#e23a4a' && Math.floor(u * 40) % 4 === 0 ? '#b3243f' : undefined);
+    both(s => p.C(.5 + s * .08, .42, .027, L).E(.5 + s * .13, .49, .03, .02, '#ffb0b8')); p.Poly([[.48, .45], [.48, .5], [.66, .5]], '#ff8a1f'); p.fig(L, q => q.R(.34, .58, .66, .64, '#3aa86b').R(.58, .62, .65, .77, '#3aa86b')); for(const y of [.72, .8, .88]) p.C(.47, y, .024, L); }],
+  [150, 'Beach cat', '#7fdcf2', (p) => { const L = '#57402f', Y = '#ffe08a', D = '#edb95a';
+    p.F((u, v) => v > .64 ? '#ffb649' : v > .42 ? (Math.floor(v * 40) % 4 === 0 && Math.sin(u * 22) > 0 ? '#ffffff' : '#2f9fe0') : undefined); p.C(.16, .16, .09, '#ff9a3d').E(.45, .14, .1, .035, '#ffffff').E(.49, .11, .05, .035, '#ffffff');
+    p.fig(L, q => { q.Ln([[.2, .78], [.08, .68], [.1, .55]], .06, Y).E(.44, .77, .3, .12, Y).E(.66, .66, .13, .2, Y).shade(Y, D, 0, 3).Ln([[.34, .84], [.16, .88]], .07, Y).Ln([[.7, .84], [.86, .87]], .07, Y); });
+    p.fig(L, q => q.Poly([[.54, .4], [.56, .2], [.7, .32]], Y).Poly([[.92, .4], [.9, .2], [.77, .32]], Y).E(.73, .43, .2, .15, Y).shade(Y, D, 0, 2)); for(const x of [.28, .38, .48]) p.Ln([[x, .67], [x + .02, .74]], .03, '#d08a35', Y);
+    p.fig(L, q => { q.R(.57, .37, .71, .45, '#2f3048').R(.75, .37, .89, .45, '#2f3048').Ln([[.57, .38], [.89, .38]], .025, '#2f3048'); }); p.dot(.6, .39, '#ffffff').dot(.78, .39, '#ffffff').E(.73, .48, .022, .015, '#ff7f8d').Ln([[.68, .51], [.73, .52], [.78, .51]], .022, L); }],
+  [157, 'Corgi', '#5a4fcf', (p) => { const L = '#38203a', B = '#d9843b', D = '#a9582c', W = '#ffffff';
+    p.F((u, v) => v > .9 ? '#40379c' : undefined); for(const [x, y] of [[.1, .3], [.92, .4], [.12, .62]]) p.star(x, y, '#8f86f0');
+    p.fig(L, q => { q.E(.55, .75, .25, .2, B).E(.76, .85, .13, .1, B).shade(B, D, 1, 2).E(.45, .76, .16, .16, W).R(.32, .84, .42, .95, W).R(.48, .84, .58, .95, W).E(.78, .93, .09, .03, W); });
+    p.fig(L, q => { q.Poly([[.2, .4], [.16, .06], [.42, .26]], B).Poly([[.72, .4], [.76, .06], [.5, .26]], B).E(.46, .42, .27, .2, B).shade(B, D, 1, 1); q.Poly([[.23, .29], [.21, .15], [.33, .25]], '#ffb3b3').Poly([[.69, .29], [.71, .15], [.59, .25]], '#ffb3b3').Poly([[.46, .2], [.54, .44], [.38, .44]], W).E(.46, .51, .17, .11, W); });
+    both(s => { p.C(.46 + s * .13, .4, .034, L).dot(.46 + s * .13 - .015, .385, W); p.E(.46 + s * .2, .49, .035, .02, '#ff9aa2'); }); p.E(.46, .46, .042, .028, L).Ln([[.38, .53], [.42, .55], [.46, .52], [.5, .55], [.54, .53]], .022, L).E(.46, .575, .028, .025, '#ff6f86'); p.fig(L, q => q.Poly([[.28, .62], [.64, .62], [.46, .76]], '#ffd23f')); }],
+  [170, 'Cactus sombrero', '#ffbe2e', (p) => { const L = '#3a2a3a', G = '#3a9b57', D = '#24734a';
+    p.F((u, v, c, x, y) => v > .88 ? '#e08a2c' : x % 6 === 2 && y % 6 === 2 ? '#fff0b0' : undefined);
+    p.fig(L, q => { q.Ln([[.3, .68], [.18, .68], [.18, .5]], .11, G).Ln([[.7, .74], [.83, .74], [.83, .56]], .11, G).E(.5, .66, .17, .27, G).R(.33, .66, .67, .91, G).shade(G, D, 2, 1); });
+    p.F((u, v, c, x, y) => (c === G || c === D) && x % 4 === 1 && y % 5 === 0 ? '#c9f0a0' : undefined); p.C(.18, .43, .04, '#ff5d8f').C(.83, .49, .04, '#ff5d8f');
+    p.fig(L, q => { q.E(.5, .22, .14, .16, '#f2913d').E(.5, .34, .4, .075, '#f2913d').E(.5, .31, .33, .035, '#c25e2a').R(.37, .24, .63, .29, '#e2384d').E(.5, .2, .06, .025, '#fff0b0'); }); p.F((u, v, c, x) => c === '#f2913d' && v > .345 && x % 4 < 2 ? '#2fb8a8' : undefined);
+    both(s => p.C(.5 + s * .08, .55, .03, L).dot(.5 + s * .08 - .012, .54, '#ffffff')); p.fig(L, q => both(s => q.E(.5 + s * .055, .65, .06, .025, '#5a3324', s * .35))); }],
+  [187, 'Trophy', '#eef3fb', (p) => { const L = '#6b3a1e', Y = '#ffc72e', D = '#e08f1c'; p.F((u, v, c, x, y) => (Math.floor(x / 4) + Math.floor(y / 4)) % 2 ? '#dbe6f7' : undefined);
+    p.F((u, v) => { for(const s of [-1, 1]){ const d = Math.hypot((u - .5 - s * .22) / .16, (v - .36) / .17); if(d > .72 && d < 1.02) return Y; if((d >= 1.02 && d < 1.2) || (d > .55 && d <= .72)) return L; } });
+    p.fig(L, q => { q.F((u, v) => v > .14 && v < .64 && Math.abs(u - .5) < .25 * Math.sqrt(Math.max(0, 1 - ((v - .14) / .5) ** 2.4)) ? Y : undefined).R(.46, .6, .54, .76, Y).E(.5, .76, .13, .04, Y).shade(Y, D, 3, 1).R(.26, .11, .74, .18, '#ffe27a'); });
+    p.fig(L, q => q.R(.32, .8, .68, .94, '#c93246').shade('#c93246', '#8f2140', 0, 1).R(.4, .84, .6, .89, '#ffe27a')); p.Ln([[.34, .24], [.36, .42]], .035, '#fff6cf');
+    p.fig(null, q => { const pts = []; for(let k = 0; k < 10; k++){ const a = k * Math.PI / 5 - Math.PI / 2, d = k % 2 ? .05 : .115; pts.push([.5 + Math.cos(a) * d, .36 + Math.sin(a) * d]); } q.Poly(pts, '#ffffff'); });
+    for(const [x, y, c] of [[.1, .12, '#ff5d8f'], [.9, .1, '#37b6e6'], [.06, .62, '#37c871'], [.93, .66, '#ff5d8f'], [.16, .82, '#37b6e6'], [.85, .85, '#37c871']]) p.star(x, y, c); }],
+  [190, 'Christmas tree', '#23386f', (p, r) => { const L = '#123524', G = '#35a853', D = '#1f7a40'; for(let k = 0; k < 28; k++) p.dot(r(), r() * .86, '#ffffff'); p.F((u, v) => v > .86 ? '#eaf4ff' : undefined);
+    p.fig(L, q => q.R(.44, .8, .56, .93, '#8a5230')); for(const [t, b, w] of [[.5, .84, .37], [.32, .62, .29], [.14, .41, .21]]) p.fig(L, q => q.F((u, v) => v > t && v < b + Math.sin(u * 44) * .012 && Math.abs(u - .5) < w * (v - t) / (b - t) + .02 ? G : undefined).shade(G, D, 0, 3).shade(G, '#7ad67a', -1, -1));
+    for(const [x, y, c] of [[.44, .32, '#ff4d5e'], [.57, .36, '#ffd23f'], [.36, .54, '#4cc4f5'], [.51, .5, '#ff4d5e'], [.64, .56, '#c77dff'], [.27, .77, '#ffd23f'], [.42, .73, '#c77dff'], [.57, .76, '#4cc4f5'], [.72, .77, '#ff4d5e']]) p.C(x, y, .028, c);
+    p.fig(L, q => { const pts = []; for(let k = 0; k < 10; k++){ const a = k * Math.PI / 5 - Math.PI / 2, d = k % 2 ? .045 : .1; pts.push([.5 + Math.cos(a) * d, .12 + Math.sin(a) * d]); } q.Poly(pts, '#ffd23f'); });
+    for(const [x, c, d] of [[.12, '#ff4d5e', '#ffd23f'], [.72, '#4cc4f5', '#ffffff']]) p.fig(L, q => q.R(x, .84, x + .16, .97, c).R(x + .06, .84, x + .1, .97, d)); }],
+  [210, 'Melon popsicle', '#8fe3f5', (p) => { const L = '#4a2138', R = '#f2475b'; p.C(.5, .5, .47, '#c9f5fb');
+    p.fig(L, q => q.Ln([[.62, .74], [.76, .91]], .11, '#d99a5b').shade('#d99a5b', '#a8683a', 1, 1)); p.fig(L, q => { q.Poly([[.2, .07], [.92, .5], [.2, .86]], '#2f9a4c').Poly([[.2, .07], [.92, .4], [.2, .72]], R); });
+    p.F((u, v, c) => { if(c !== '#2f9a4c' && c !== R) return; const e = (.86 - .5) / .72, b = .86 - (u - .2) * e, d = b - v; if(d < .06) return '#1f7340'; if(d < .11) return '#5cc85e'; if(d < .16) return '#e9ffd6'; return R; });
+    p.Ln([[.25, .16], [.25, .4]], .03, '#ff8a90', R); for(const [x, y] of [[.33, .27], [.32, .45], [.44, .34], [.46, .5], [.57, .4], [.34, .6], [.68, .43]]) p.Ln([[x, y], [x + .01, y + .03]], .028, L, R); }],
+  [214, 'Cat macaron', '#4fd6b0', (p) => { const L = '#4d3560', V = '#c79af0', D = '#9a68d1'; p.F((u, v) => v > .86 ? '#2fb592' : undefined); p.heart(.5, .11, .06, '#ff4d6d');
+    p.fig(L, q => q.E(.5, .87, .43, .07, '#ffffff').shade('#ffffff', '#cfdcf0', 0, 1)); p.fig(L, q => q.E(.5, .75, .33, .11, V).shade(V, D, 0, 2));
+    p.fig(L, q => q.E(.5, .6, .29, .12, '#fff8ec').F((u, v, c) => c === '#fff8ec' && (u < .42 && v < .62) ? '#ff9f45' : undefined));
+    p.fig(L, q => q.F((u, v) => ((u - .5) / .36) ** 2 + ((v - .48) / .27) ** 2 <= 1 && v < .47 ? V : undefined).shade(V, '#e3c8ff', -1, -2)); p.F((u, v, c) => v > .43 && v < .475 && Math.abs(u - .5) < .35 ? D : undefined); for(const [x, y] of [[.36, .32], [.5, .27], [.62, .35], [.45, .38], [.7, .41]]) p.dot(x, y, '#ff7fae');
+    p.fig(L, q => q.Poly([[.24, .54], [.26, .38], [.42, .52]], '#ff9f45').Poly([[.76, .54], [.74, .38], [.58, .52]], '#fff8ec')); both(s => p.E(.5 + s * .22, .485, .018, .03, '#ff9db5').E(.5 + s * .13, .585, .03, .04, L).dot(.5 + s * .13 - .01, .56, '#ffffff').E(.5 + s * .2, .64, .032, .018, '#ff9db5')); p.Ln([[.45, .63], [.475, .645], [.5, .625], [.525, .645], [.55, .63]], .02, L); p.fig(L, q => q.Poly([[.74, .16], [.74, .32], [.83, .24]], '#ff7fae').Poly([[.93, .16], [.93, .32], [.84, .24]], '#ff7fae')); }],
+  [224, 'Cherry cupcake', '#ffdf7a', (p) => { const L = '#6b2145', K = '#ff8fc0', D = '#e0609d'; p.F((u, v) => u + v * .6 > 1.05 ? '#34c3c9' : undefined);
+    p.fig(L, q => q.Poly([[.2, .58], [.8, .58], [.71, .95], [.29, .95]], '#e23a5f')); p.F((u, v, c) => c === '#e23a5f' && Math.abs(((u - .5) / (1 - (v - .58) * .5) * 11 + 20) % 1 - .5) < .22 ? '#ffc2d4' : undefined);
+    for(const [y, w] of [[.54, .36], [.42, .28], [.31, .19]]) p.fig(L, q => q.E(.5, y, w, .085, K).shade(K, D, 0, 2).shade(K, '#ffd6e8', -1, -1)); for(const [x, y, c] of [[.3, .52, '#ffffff'], [.42, .56, '#34c3c9'], [.55, .52, '#ffe14d'], [.68, .55, '#ffffff'], [.38, .41, '#ffe14d'], [.52, .43, '#ffffff'], [.63, .41, '#34c3c9'], [.45, .31, '#34c3c9'], [.57, .32, '#ffe14d']]) p.Ln([[x, y], [x + .03, y - .01]], .024, c);
+    p.fig(L, q => q.C(.5, .19, .075, '#e3203f').dot(.47, .165, '#ffffff')); p.Ln([[.52, .12], [.6, .03]], .025, '#2f8f4c'); for(const [x, y] of [[.12, .2], [.88, .24], [.1, .66], [.9, .72]]) p.star(x, y, '#ffffff'); }],
+  [230, 'Ramen bowl', '#cfe8f7', (p) => { const L = '#472a35'; p.F((u, v) => v > .86 ? '#b98a5c' : undefined); for(const x of [.68, .78]) p.F((u, v) => v > .06 && v < .3 && Math.abs(u - x - Math.sin(v * 30) * .02) < .016 ? '#ffffff' : undefined);
+    p.fig(L, q => q.Ln([[.16, .06], [.44, .46]], .05, '#d8404a').Ln([[.28, .04], [.5, .44]], .05, '#d8404a')); p.fig(L, q => q.F((u, v) => v > .46 && Math.abs(u - .5) < .41 * Math.sqrt(Math.max(0, 1 - ((v - .46) / .4) ** 2)) ? '#e0394a' : undefined).R(.36, .82, .64, .9, '#e0394a').shade('#e0394a', '#a82443', 2, 2));
+    p.fig(L, q => q.E(.5, .46, .42, .115, '#ffffff').E(.5, .47, .37, .085, '#e9963a')); p.F((u, v, c) => c === '#e9963a' && Math.abs(Math.sin(v * 60 + Math.sin(u * 16) * 2.2)) < .5 && u > .42 ? '#ffe08f' : undefined);
+    p.fig(L, q => q.E(.32, .44, .085, .055, '#ffffff').E(.32, .445, .045, .03, '#ff9d2e')); p.fig(L, q => q.C(.52, .42, .055, '#ffffff').C(.52, .42, .02, '#ff7fae')); p.fig(L, q => q.R(.67, .3, .8, .46, '#2c5a41')); for(const [x, y] of [[.44, .52], [.58, .52], [.63, .47], [.25, .5]]) p.C(x, y, .02, '#55c25a'); p.F((u, v, c) => v > .62 && v < .68 && (c === '#e0394a' || c === '#a82443') ? (Math.floor(u * 40) % 4 < 2 ? '#ffffff' : undefined) : undefined); }],
+  [234, 'Sunflower', '#6fd3f2', (p) => { const L = '#a35a12', Y = '#ffd42e'; for(const [x, y] of [[.12, .16], [.86, .3], [.14, .66]]) p.E(x, y, .1, .035, '#ffffff').E(x + .03, y - .03, .05, .04, '#ffffff');
+    p.fig('#1f6b3c', q => q.Ln([[.5, .55], [.52, .8], [.49, 1]], .05, '#4cb450').E(.36, .8, .14, .055, '#4cb450', .5).E(.66, .84, .14, .055, '#4cb450', -.5)); p.Ln([[.28, .75], [.45, .85]], .02, '#1f6b3c').Ln([[.74, .8], [.57, .9]], .02, '#1f6b3c');
+    p.fig(L, q => { for(let k = 0; k < 12; k++){ const a = k * Math.PI / 6 + .26; q.E(.5 + Math.cos(a) * .24, .37 + Math.sin(a) * .24, .115, .055, '#ffb01f', a); } for(let k = 0; k < 12; k++){ const a = k * Math.PI / 6; q.E(.5 + Math.cos(a) * .21, .37 + Math.sin(a) * .21, .11, .052, Y, a); } });
+    p.C(.5, .37, .15, L).C(.5, .37, .13, '#8a4a1e').F((u, v, c, x, y) => c === '#8a4a1e' && (x + y) % 3 === 0 ? '#c97a2b' : undefined); }],
+  [250, 'Playful puppy', '#ffcfa8', (p) => { const L = '#5b3327', B = '#f0a53c', W = '#fffaf0'; p.F((u, v) => v > .82 ? '#f0a987' : undefined); both(s => p.star(.5 + s * .4, .14, '#ffffff'));
+    p.fig(L, q => q.Ln([[.82, .48], [.92, .34], [.86, .2]], .1, B).C(.85, .19, .045, W)); p.fig(L, q => { q.E(.72, .56, .2, .2, B).Poly([[.3, .58], [.7, .38], [.86, .7], [.4, .82]], B).R(.72, .66, .84, .85, B).shade(B, '#cf7a2a', 1, 2).E(.28, .81, .2, .045, W).E(.8, .84, .08, .03, W); });
+    p.fig(L, q => q.E(.32, .54, .25, .21, W).F((u, v, c) => c === W && Math.hypot((u - .47) / .15, (v - .42) / .19) < 1 ? B : undefined).shade(W, '#ecd9c4', 0, 2)); p.fig(L, q => q.E(.08, .5, .05, .15, B, .2).E(.57, .5, .05, .15, '#cf7a2a', -.2));
+    for(const x of [.2, .42]) p.E(x, .52, .038, .05, L).dot(x - .015, .49, '#ffffff'); p.E(.31, .585, .042, .028, L).Ln([[.22, .63], [.26, .655], [.31, .625], [.36, .655], [.4, .63]], .024, L).E(.31, .69, .035, .035, '#ff7a8d').E(.15, .61, .035, .02, '#ffb0a8').E(.47, .61, .035, .02, '#ffb0a8'); }],
+  [257, 'Mountain view', '#f2f6fb', (p, r) => { const L = '#2c3050'; p.C(.5, .5, .47, L); const inn = (u, v) => Math.hypot(u - .5, v - .5) < .44;
+    p.F((u, v) => { if(!inn(u, v)) return; const m1 = .26 + Math.abs(u - .38) * .95, m2 = .36 + Math.abs(u - .68) * .9, h = .62 + Math.sin(u * 9) * .02; if(v > h) return v > .78 + Math.sin(u * 7 + 2) * .03 ? '#2f9a55' : '#8fdc5a'; if(v > m1) return v < m1 + .02 + Math.abs(Math.sin(u * 30)) * .07 && v < .43 ? '#ffffff' : u > .38 + (v - .26) * .1 ? '#3a4a8f' : '#5f7fd6'; if(v > m2) return u > .68 ? '#3a4a8f' : '#5f7fd6'; return '#7fd8f5'; });
+    p.E(.66, .22, .09, .03, '#ffffff', 0, '#7fd8f5').E(.7, .19, .05, .03, '#ffffff', 0, '#7fd8f5').E(.2, .36, .07, .025, '#ffffff', 0, '#7fd8f5'); for(let k = 0; k < 40; k++){ p.dot(r(), .64 + r() * .3, ['#ffffff', '#ffd23f', '#ff7fae'][k % 3], k % 2 ? '#2f9a55' : '#8fdc5a'); } }],
+  [260, 'Little alien', '#7a3fd0', (p, r) => { const L = '#1f3a3a', G = '#6fd64f', D = '#3fa045'; p.F((u, v) => { const b = Math.floor((u + v * .8) * 5) % 3; return b === 0 ? '#e055d0' : b === 1 ? '#3b2a90' : undefined; }); for(let k = 0; k < 16; k++) p.dot(r(), r(), '#ffffff');
+    p.Ln([[.38, .26], [.28, .1]], .035, L).Ln([[.62, .26], [.72, .1]], .035, L); p.fig(L, q => { q.C(.28, .1, .045, '#ffe14d').C(.72, .1, .045, '#ffe14d'); });
+    p.fig(L, q => q.E(.5, .77, .15, .17, G).Ln([[.38, .7], [.22, .6]], .07, G).Ln([[.62, .7], [.78, .8]], .07, G).E(.4, .95, .08, .035, G).E(.6, .95, .08, .035, G).shade(G, D, 1, 2).E(.5, .79, .085, .1, '#d4f59a')); p.fig(L, q => q.E(.5, .42, .31, .22, G).shade(G, D, 1, 3).shade(G, '#b4f27a', -1, -2));
+    both(s => { p.E(.5 + s * .13, .42, .085, .115, L, s * -.35).E(.5 + s * .13 - .025, .37, .025, .035, '#ffffff'); p.E(.5 + s * .24, .52, .03, .018, '#ff8fb0'); }); p.Ln([[.45, .56], [.5, .58], [.55, .56]], .025, L); }],
+  [264, 'Backyard grill', '#8fdff5', (p) => { const L = '#33262c'; for(const x of [.08, .3, .68, .92]) p.C(x, .46, .13, '#3fae55'); p.F((u, v, c, x) => v > .5 && v < .72 ? (x % 5 === 0 ? '#9a5a30' : '#cf8a4a') : v >= .72 ? ((x * 7 + Math.floor(v * 40) * 3) % 11 === 0 ? '#3fae55' : '#7fd45a') : undefined); p.C(.86, .13, .08, '#fff0a0');
+    p.Ln([[.36, .7], [.26, .95]], .04, L).Ln([[.64, .7], [.74, .95]], .04, L).Ln([[.5, .7], [.5, .92]], .04, L);
+    p.F((u, v) => { const w = .19 * (1 - Math.pow((.5 - v) / .42, 1.3)) + Math.sin(v * 26) * .03, d = Math.abs(u - .5 - Math.sin(v * 15) * .035); if(v < .52 && v > .08){ if(d < w * .35) return '#fff0a0'; if(d < w * .68) return '#ffb52e'; if(d < w) return '#f2612c'; } });
+    p.fig(L, q => q.F((u, v) => v > .56 && Math.hypot((u - .5) / .3, (v - .56) / .22) < 1 ? '#c93a3f' : undefined).shade('#c93a3f', '#8a2438', 2, 2)); p.fig(L, q => q.R(.17, .51, .83, .56, '#aab4c4')); for(const [x, c] of [[.27, '#8a4a2a'], [.44, '#ff8a4a'], [.61, '#8a4a2a']]) p.fig(L, q => q.E(x + .04, .48, .06, .03, c)); }],
+  [270, 'Lotus', '#2b1f5c', (p) => { const L = '#5a1460', K = '#ff5fb8', D = '#c9318f'; p.F((u, v) => v > .3 && Math.abs(Math.sin(v * 24 + Math.sin(u * 7) * 1.3)) < .2 ? '#3f6fd8' : undefined);
+    p.fig('#7ff0e0', q => q.E(.5, .73, .43, .19, '#2fa85a').shade('#2fa85a', '#1c7a4a', 0, 3)); for(const x of [.14, .3, .7, .86]) p.Ln([[.5, .7], [x, .8]], .022, '#7fd96a', '#2fa85a');
+    for(const [a, len, y] of [[-1.25, .3, .62], [1.25, .3, .62], [-.8, .34, .62], [.8, .34, .62], [-.38, .37, .62], [.38, .37, .62], [0, .38, .64]]) p.fig(L, q => { const cx = .5 + Math.sin(a) * len * .5, cy = y - Math.cos(a) * len * .5; q.E(cx, cy, .075, len * .52, K, a).E(cx + Math.sin(a) * .03, cy - Math.cos(a) * .05, .03, len * .3, '#ffb8e0', a); });
+    p.fig(L, q => { both(s => q.E(.5 + s * .13, .62, .13, .055, D, s * -.35)); q.E(.5, .6, .06, .05, '#ffd84a'); }); for(const [x, y] of [[.1, .12], [.88, .1], [.22, .26], [.92, .34]]) p.star(x, y, '#ffe9a0'); }],
+  [280, 'Pink snail', '#ffe68a', (p) => { const L = '#5a2f6b', K = '#ff9ccc', T = '#4cc9a8'; p.F((u, v) => v > .86 ? '#7fcf5a' : undefined); for(const [x, y] of [[.86, .12], [.1, .14], [.66, .08]]) p.star(x, y, '#ffffff');
+    p.fig(L, q => { q.Ln([[.8, .5], [.76, .3]], .035, T).Ln([[.86, .5], [.92, .32]], .035, T).C(.76, .28, .045, '#ffffff').C(.92, .3, .045, '#ffffff').E(.48, .82, .41, .06, T).Ln([[.76, .8], [.83, .54]], .15, T).shade(T, '#2f9a88', 0, 2); }); p.dot(.77, .28, L).dot(.925, .3, L).Ln([[.82, .6], [.87, .6]], .022, L).E(.79, .55, .025, .018, '#ff6f9f');
+    p.fig(L, q => q.C(.4, .5, .29, K).shade(K, '#e56aa8', 2, 3).shade(K, '#ffd0e6', -1, -2)); p.F((u, v) => { const d = Math.hypot(u - .4, v - .52), a = (Math.atan2(v - .52, u - .4) + Math.PI) / (2 * Math.PI), t = d / .105 - a; if(d < .235 && t > -.4 && Math.abs(t - Math.round(t)) < .19) return '#7a4fd0'; }); }],
+  [297, 'Dapper fox', '#f4efe4', (p) => { const L = '#472238', O = '#ff8a30', W = '#fffdf8'; p.F((u, v, c, x, y) => { const e = Math.min(x, y, p.W - 1 - x, p.H - 1 - y); if(e === 1) return '#c9a45a'; if(e > 2 && x % 6 === 0 && y % 6 === 0) return '#e3d3b5'; });
+    p.fig(L, q => q.Poly([[.14, 1], [.24, .8], [.76, .8], [.86, 1]], '#2f7d5b').Poly([[.38, .8], [.62, .8], [.5, 1]], W)); p.fig(L, q => { both(s => q.Poly([[.5, .87], [.5 + s * .13, .81], [.5 + s * .13, .94]], '#d8344a')); });
+    p.fig(L, q => { both(s => q.Poly([[.5 + s * .34, .46], [.5 + s * .34, .08], [.5 + s * .08, .32]], O)); q.Poly([[.16, .42], [.32, .28], [.68, .28], [.84, .42], [.8, .62], [.5, .84], [.2, .62]], O).shade(O, '#d9601f', 0, 2); both(s => q.Poly([[.5 + s * .3, .32], [.5 + s * .3, .17], [.5 + s * .19, .28]], '#7a2f3f').Poly([[.5 + s * .34, .5], [.5 + s * .1, .57], [.5, .82], [.5 + s * .3, .64]], W)); });
+    both(s => { p.E(.5 + s * .15, .5, .045, .04, '#3f9a4c').R(.5 + s * .15 - .06, .44, .5 + s * .15 + .06, .48, L).dot(.5 + s * .15, .505, L); }); p.E(.5, .73, .05, .033, L).Ln([[.42, .77], [.5, .8], [.58, .77]], .022, L); }],
+  [310, 'Flower meadow', '#5cc8f2', (p, r) => { p.F((u, v) => v > .3 && v < .42 ? '#a5e5fa' : undefined); for(const [x, y, s] of [[.22, .16, 1], [.72, .12, 1.15], [.52, .3, .7]]){ p.E(x, y + .03, .14 * s, .035 * s, '#ffd9bd').E(x, y, .12 * s, .035 * s, '#ffffff').C(x - .03 * s, y - .03 * s, .05 * s, '#ffffff').C(x + .05 * s, y - .02 * s, .04 * s, '#ffffff'); }
+    p.F((u, v) => { const h = .42 + Math.sin(u * 7) * .015; if(v < h) return; return v < .5 ? '#a8e05a' : r() < (v - .4) * .55 ? '#23884a' : '#4cbf55'; });
+    const cs = ['#ff4055', '#ffc928', '#ffffff', '#c45be8', '#ff9ac2'], seen = []; for(let k = 0; k < 400 && seen.length < 34; k++){ const x = r(), y = .53 + r() * .46; if(seen.some(s => Math.hypot(s[0] - x, s[1] - y) < .1)) continue; seen.push([x, y]); const c = cs[seen.length % 5]; p.star(x, y, c); p.dot(x, y, c === '#ffc928' ? '#ff8a2b' : '#ffc928'); } for(let k = 0; k < 24; k++) p.dot(r(), .44 + r() * .06, cs[k % 5]); }],
+  [740, 'Purple camera', '#c23b52', (p) => { const L = '#2f1b45', V = '#7a4bd0'; p.F((u, v) => v > .74 ? '#8a2f45' : u > .58 && v < .6 ? '#ea5f6e' : undefined);
+    p.fig(L, q => q.R(.32, .16, .62, .3, '#ff9a45').R(.68, .2, .78, .28, '#7fe3d8').R(.14, .2, .24, .28, '#ff9a45')); p.fig(L, q => { q.R(.08, .28, .88, .78, V).shade(V, '#54309c', 2, 3).R(.08, .28, .88, .4, '#ff9a45').shade('#ff9a45', '#ffc98a', 0, -2); }); p.fig(L, q => q.R(.39, .19, .55, .26, '#d8fff8'));
+    p.fig(L, q => q.C(.48, .56, .21, '#eafcff').C(.48, .56, .16, '#59c9c9').C(.48, .56, .115, L).C(.48, .56, .09, '#23835f')); p.C(.44, .52, .03, '#ffffff').C(.78, .47, .035, '#ffd84a');
+    p.fig(L, q => q.Poly([[.58, .82], [.9, .72], [.97, .88], [.65, .98]], '#ffffff').Poly([[.65, .84], [.86, .77], [.9, .86], [.69, .93]], '#7fe3d8')); p.E(.77, .87, .06, .025, '#4cb450', -.3); }]
+];
+const COLONY_AT = new Map(COLONY.map((e, i) => [e[0], i]));
+function colonyPic(i, sz){ const [n, name, bg, draw] = COLONY[i], p = Paint(sz, sz, bg); draw(p, rngOf(n * 7919 + 13)); return p.out(name); }
+// These appear at their own level numbers with 'All sets' on, and back to back from level 1 with the 'Colony' set.
+const colonyHere = n => settings.pics === 'all' && COLONY_AT.has(n);
+// Levels the guide lists as Hard that the every-5th rule would miss
+const COLONY_HARD = new Set([97, 107, 147, 157, 187, 214, 224, 234, 257, 264, 297]);
+
 /* ---------------- level building ---------------- */
 const UNLOCK = { pairs:2, mystery:4, doors:5, stones:6, keys:7 };
 const DIFF = {
@@ -776,7 +960,7 @@ const DIFF = {
 const DIFF_ORDER = ['relaxed', 'normal', 'hard', 'brutal', 'savage'];
 // Like Colony Flow: every 5th level is a Hard level, every 10th is Super Hard.
 // Hard levels move one difficulty step up; Super Hard moves two steps, adds more links, locks and mystery boxes, and leaves no spare slot.
-function levelTier(n){ if(!settings.hardLevels) return 0; return n % 10 === 0 ? 2 : n % 5 === 0 ? 1 : 0; }
+function levelTier(n){ if(!settings.hardLevels) return 0; return n % 10 === 0 ? 2 : n % 5 === 0 || (COLONY_HARD.has(n) && colonyHere(n)) ? 1 : 0; }
 let BUILD_TIER = 0;
 function groupFront(cols, g){ for(const col of cols){ let k = 0; for(const b of col) if(g.includes(b)) k++; for(let j = 0; j < k; j++) if(!g.includes(col[j])) return false; } return true; }
 const KEYCOLS = ['#f4c430', '#4fa3f7'], KEYNAMES = ['gold', 'blue'];
@@ -934,7 +1118,10 @@ function artOrder(only){
   return first.concat(shuffleArr(rngOf(4242), all));
 }
 const ORDERS = {};
-function picFor(n, sz){ const key = SETS.includes(settings.pics) ? settings.pics : 'all'; const o = ORDERS[key] || (ORDERS[key] = artOrder(key === 'all' ? null : key));
+function picFor(n, sz){
+  if(settings.pics === 'colony') return colonyPic((n - 1) % COLONY.length, sz);
+  if(colonyHere(n)) return colonyPic(COLONY_AT.get(n), sz);
+  const key = SETS.includes(settings.pics) ? settings.pics : 'all'; const o = ORDERS[key] || (ORDERS[key] = artOrder(key === 'all' ? null : key));
   const [st, i] = o[(n - 1) % o.length]; return artPic(st, i, sz); }
 function artPic(st, k, N){ const e = ART[st][k], sizes = Object.keys(e.v).map(Number);
   const best = sizes.reduce((a, b) => Math.abs(b - N) < Math.abs(a - N) ? b : a), v = e.v[best], pal = v[0], g = [];
@@ -1017,7 +1204,8 @@ try{ const r = JSON.parse(localStorage.getItem(RKEY) || '[]'); r.forEach(([k, v]
 let picSerial = 0; const picIds = new WeakMap();
 function recipeKey(n, pic){ if(HEADLESS) return null;
   if(pic){ if(!picIds.has(pic)) picIds.set(pic, ++picSerial); return 'pic' + picIds.get(pic) + '|' + setupKey() + '|' + settings.diff + '|' + settings.K; }
-  return n + '|' + setupKey() + '|' + settings.diff; }
+  // the tag keeps boards saved before these levels got their own picture from being reused
+  return n + '|' + setupKey() + '|' + settings.diff + (colonyHere(n) ? '|colony' : ''); }
 function rememberRecipe(k, v){ recipes.delete(k); recipes.set(k, v);
   while(recipes.size > 400) recipes.delete(recipes.keys().next().value);
   // fallback entries (nothing passed) stay in memory only, so a later visit or a faster device gets to try again
@@ -2241,7 +2429,7 @@ function openSettings(){
   $('#sHardL').checked = settings.hardLevels; $('#sAuto').checked = settings.autoFinish; $('#sHold').checked = settings.holdSpot; $('#sPredict').checked = settings.predict !== false; $('#sHap').checked = settings.haptics; $('#sVol').value = settings.vol; $('#sVolV').textContent = Math.round(settings.vol * 100) + '%';
   seg('#sShelf', [['compact', 'Compact'], ['normal', 'Normal'], ['large', 'Large']], 'shelf', () => { applyShelf(); trayDirty = true; requestAnimationFrame(layout); });
   seg('#sShape', [['fit', 'Fill screen'], ['square', 'Frame']], 'shape');
-  seg('#sPics', [['all', 'All sets'], ['noto', 'Noto 3D'], ['fluent', 'Fluent 3D'], ['retro', 'Retro'], ['classic', 'Classic']], 'pics');
+  seg('#sPics', [['all', 'All sets'], ['colony', 'Colony'], ['noto', 'Noto 3D'], ['fluent', 'Fluent 3D'], ['retro', 'Retro'], ['classic', 'Classic']], 'pics');
   $('#sSym').checked = settings.symbols;
   seg('#sShade', [['off', 'Flat'], ['soft', 'Soft'], ['rich', 'Rich']], 'shade');
   seg('#sSound', [['classic', 'Classic'], ['soft', 'Soft'], ['minimal', 'Minimal']], 'sound', () => { if(audio()) sfx('place'); });
